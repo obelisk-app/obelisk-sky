@@ -194,6 +194,7 @@ export interface InviteCode {
 }
 
 export interface InviteStatus {
+  pubkey?: string;
   /** Missing on a relay older than the allowance; `can_mint` decides there. */
   basis?: InviteBasis;
   admits_total?: number | null;
@@ -203,7 +204,7 @@ export interface InviteStatus {
   can_mint: boolean;
   is_admin: boolean;
   invited_by?: { code: string; pubkey: string; npub?: string; at: number } | null;
-  grant?: { max_ttl_secs?: number | null } | null;
+  grant?: { max_ttl_secs?: number | null; max_uses_per_code?: number | null } | null;
   codes: InviteCode[];
 }
 

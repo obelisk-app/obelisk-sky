@@ -94,10 +94,14 @@ export async function renderInvitePanel(body: HTMLElement, deps: InvitePanelDeps
 
   const form = (m: InviteStatus) => {
     const f = el('form', 'invite-form');
+    const options = el('details');
+    const summary = el('summary');
+    options.append(summary);
+    f.append(options);
     const field = (label: string, input: HTMLInputElement) => {
       const l = el('label', 'invite-field');
       l.append(el('span', '', label), input);
-      f.append(l);
+      options.append(l);
       return input;
     };
     const label = field(t.labelField, el('input'));
@@ -105,13 +109,14 @@ export async function renderInvitePanel(body: HTMLElement, deps: InvitePanelDeps
     label.maxLength = 60;
     label.placeholder = t.labelPlaceholder;
     label.name = 'label';
-    const left = m.admits_left;
+    const perCode = m.grant?.max_uses_per_code;
+    const left = perCode == null ? m.admits_left : Math.min(perCode, m.admits_left ?? perCode);
     const many = field(t.howMany, el('input'));
     many.type = 'number';
     many.name = 'max_uses';
     many.min = '1';
     if (left != null) many.max = String(left);
-    many.value = String(left ?? 10);
+    many.value = '1';
     const maxDays = m.grant?.max_ttl_secs ? Math.max(1, Math.floor(m.grant.max_ttl_secs / DAY)) : null;
     const days = field(t.expiryDays, el('input'));
     days.type = 'number';
@@ -119,6 +124,9 @@ export async function renderInvitePanel(body: HTMLElement, deps: InvitePanelDeps
     days.min = '1';
     if (maxDays) days.max = String(maxDays);
     days.value = String(maxDays ? Math.min(DEFAULT_DAYS, maxDays) : DEFAULT_DAYS);
+    const describe = () => { summary.textContent = `${t.howMany}: ${many.value} · ${t.expiryDays}: ${days.value}`; };
+    describe();
+    options.addEventListener('input', describe);
     const go = el('button', 'pill primary invite-create', t.create);
     go.type = 'submit';
     go.dataset.testid = 'invite-create';
@@ -209,7 +217,7 @@ export async function renderInvitePanel(body: HTMLElement, deps: InvitePanelDeps
       return;
     }
     const m = me;
-    if (m.invited_by) root.append(el('div', 'invite-by', t.invitedBy(deps.nameOf(m.invited_by.pubkey))));
+    if (m.invited_by && m.invited_by.pubkey !== m.pubkey) root.append(el('div', 'invite-by', t.invitedBy(deps.nameOf(m.invited_by.pubkey))));
     root.append(el('div', 'about invite-basis', explain(m)));
     if (m.admits_total != null && m.admits_left != null && m.admits_total > 0) {
       const meter = el('div', 'invite-meter');

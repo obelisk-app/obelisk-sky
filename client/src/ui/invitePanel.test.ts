@@ -53,7 +53,7 @@ describe('invite panel', () => {
     expect(body.textContent).toContain('7 of 10 left');
     expect(body.textContent).toContain('Invited by Beto');
     const many = body.querySelector('input[name="max_uses"]') as HTMLInputElement;
-    expect(many.value).toBe('7');
+    expect(many.value).toBe('1');
     expect(many.max).toBe('7');
     expect((body.querySelector('input[name="days"]') as HTMLInputElement).value).toBe('7');
   });
