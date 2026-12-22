@@ -1,9 +1,8 @@
 // A remote signer (NIP-46 bunker) that sky owns, the way obelisk-dex's bridge
 // does (services/nostr-bridge/session/bunker*.ts):
 //
-// - The login widget pairs with the signer app and hands over its own
-//   signer, but closes it when its modal unmounts, which sky does right after
-//   a login. So sky builds its own BunkerSigner on the same authorised client
+// - The login widget hands over the paired signer. SessionManager closes
+//   the temporary transport and builds a BunkerSigner on the same authorised client
 //   key and never calls connect() again: the pairing is done, and a second
 //   connect (with the empty secret of a QR pairing) is refused ("no secret").
 // - On a reload the stored pointer is rebuilt; connect() only when the
@@ -100,7 +99,7 @@ export class RemoteSigner implements NostrSigner {
       const pk = await withDeadline(s.inner.getPublicKey(), CONNECT_DEADLINE_MS);
       if (pk !== pubkey) throw new Error('The remote signer answered for a different account');
     } catch (e) {
-      s.close();
+      await s.close();
       throw e;
     }
     return s;
@@ -127,6 +126,7 @@ export class RemoteSigner implements NostrSigner {
   }
 
   async close(): Promise<void> {
+    if (this.closed) return;
     this.closed = true;
     await this.inner.close().catch(() => {});
   }
@@ -134,13 +134,18 @@ export class RemoteSigner implements NostrSigner {
   private run<T>(lane: Lane, ms: number, op: (s: Inner) => Promise<T>): Promise<T> {
     if (this.closed) return Promise.reject(new Error('Logged out'));
     return this.queue.run(lane, async () => {
+      if (this.closed) throw new Error('Logged out');
       try {
-        return await withDeadline(op(this.inner), ms);
+        const result = await withDeadline(op(this.inner), ms);
+        if (this.closed) throw new Error('Logged out');
+        return result;
       } catch (e) {
         // Closed under us (a modal, a lost socket): build it again once.
         if (this.closed || !/not open anymore/i.test(String((e as Error)?.message ?? e))) throw e;
         this.inner = this.make(this.secret, this.bp);
-        return withDeadline(op(this.inner), ms);
+        const result = await withDeadline(op(this.inner), ms);
+        if (this.closed) throw new Error('Logged out');
+        return result;
       }
     });
   }

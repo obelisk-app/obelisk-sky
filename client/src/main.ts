@@ -817,7 +817,7 @@ registerHost({
     const a = args as LoginArgs;
     // A key made just now in the modal: once in, it is asked for its look.
     newAccount = a.method === 'generate' ? a.pubkey : null;
-    return session.login(a);
+    return session.login(a, loginMount?.loginSignal());
   },
   sign: (t) => session.sign(t),
   // Your profile is yours even where the relay hasn't admitted you (the guest island).

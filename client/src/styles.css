@@ -1050,20 +1050,12 @@ body.chat-open .pcall { left: calc((100% - 400px) / 2); }
   body.sky-login .nui-widget:has(> .nui-widget-methods) > .nui-widget-methods { grid-column: 1 / -1; grid-row: 2; gap: 8px; margin: 0; }
   body.sky-login .nui-widget-methods > .nui-divider { margin: 0; }
   body.sky-login .nui-widget-methods .nui-method-hint { font-size: 11.5px; line-height: 1.3; }
-  /* A step (signer, new key, pasted key): the whole card for the step, Back
-     top left across from the close button; the title the first screen showed
-     is left out (it took a third of the width). */
-  body.sky-login .nui-modal .nui-widget:not(:has(> .nui-widget-methods)) { display: block; }
-  body.sky-login .nui-widget:not(:has(> .nui-widget-methods)) > .sky-login-mark,
-  body.sky-login .nui-widget:not(:has(> .nui-widget-methods)) > div:nth-child(2):has(> .nui-widget-title) { display: none; }
-  body.sky-login .nui-widget:not(:has(> .nui-widget-methods)) > :nth-child(n + 3) { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-  /* Back is pinned top left (dex) and close top right: the step's first line sits between them. */
-  body.sky-login .nui-widget:not(:has(> .nui-widget-methods)) > div > .nui-back:first-child + * { margin: 0 46px; min-height: 40px; box-sizing: border-box; }
+  /* The guided steps provide their own header and back button. */
   body.sky-login .nui-widget:not(:has(> .nui-widget-methods)) .nui-warning { margin: 0; padding: 8px 10px; font-size: 12.5px; line-height: 1.35; }
   /* Pairing a signer app: the code beside its buttons and hints, big enough to scan. */
   body.sky-login .nui-modal .nui-qr-wrap { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; row-gap: 6px; align-items: start; }
-  body.sky-login .nui-modal .nui-qr-wrap > .nui-qr { grid-column: 1; grid-row: 1 / span 5; margin: 0; }
-  body.sky-login .nui-modal .nui-qr-wrap > :not(.nui-qr) { grid-column: 2; }
+  body.sky-login .nui-modal .nui-qr-wrap > .nui-qr-surface { grid-column: 1; grid-row: 1 / span 6; margin: 0; }
+  body.sky-login .nui-modal .nui-qr-wrap > :not(.nui-qr-surface) { grid-column: 2; }
   body.sky-login .nui-modal .nui-widget-title { font-size: 18px; margin: 0; }
   body.sky-login .nui-modal .nui-widget-subtitle { font-size: 12.5px; margin: 2px 0 0; }
   body.sky-login .nui-modal .sky-login-mark { width: 44px; height: 44px; padding: 4px; margin-bottom: 4px; }

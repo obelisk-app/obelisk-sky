@@ -65,6 +65,19 @@ describe('the remote signer sky owns', () => {
     await s.close();
     await expect(s.signEvent({ kind: 1, content: '', tags: [], created_at: 1 })).rejects.toThrow(/Logged out/);
   });
+
+  it('drops a late result and never starts queued work for the old account', async () => {
+    let finish!: (value: string) => void;
+    const decrypt = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+    const inner = fake({ nip44Decrypt: decrypt });
+    const s = await RemoteSigner.fromPairing(QR_URI, CLIENT, PK, () => inner as never);
+    const results = Promise.allSettled([s.nip44Decrypt(PK, 'first'), s.nip44Decrypt(PK, 'next')]);
+    await s.close();
+    finish('late');
+    expect((await results).map(r => r.status)).toEqual(['rejected', 'rejected']);
+    expect(decrypt).toHaveBeenCalledTimes(1);
+    expect(inner.close).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('the signer queue', () => {

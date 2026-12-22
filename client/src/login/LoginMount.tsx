@@ -1,20 +1,10 @@
-// obelisk-dex's own login modal (src/app/[locale]/app/login/LoginModal.tsx),
-// re-hosted as a React island: same SDK props, copy, icons, signer-app link,
-// pasted-key warning, generated-profile step and La Crypta styling. The app
-// modules it reaches for (session actions, next-intl, routing, clipboard,
-// Blossom) are sky shims, see client/vite.config.ts.
+// Sky hosts the fork's login dialog in a React island. The app owns the vault.
 
 import { createRoot, type Root } from 'react-dom/client';
-import LoginModal from '@/app/[locale]/app/login/LoginModal';
-import { loginSignerStorage } from '@/services/session/signer-storage';
-import { SIGNER_STORAGE_KEY_NIP46 } from '@nostr-wot/ui';
+import { SkyLogin } from './SkyLogin';
 import '@nostr-wot/ui/styles.css';
 import '../obelisk.generated.css';
-import { lang } from '../i18n/lang';
-import { watchSdk } from './sdkSpanish';
-
-/** Sky's mark, centred over the title (dex's `.login-mark` slot). */
-const SKY_MARK = <img src="/brand/sky-mark.svg" className="login-mark sky-login-mark" alt="Obelisk Sky" />;
+import './login.css';
 
 let root: Root | null = null;
 
@@ -27,14 +17,21 @@ export function keepFieldInView(e: FocusEvent): void {
   setTimeout(show, 350);
 }
 let watchingFocus = false;
-/** Stops translating the SDK's words (Spanish only). */
-let unwatch: (() => void) | null = null;
+let active: AbortController | null = null;
+export function loginSignal(): AbortSignal | undefined { return active?.signal; }
 
 /** Told when the modal goes away: logged in, closed, or reset by a logout. */
 let onClosed: (() => void) | null = null;
-function closed(): void { const f = onClosed; onClosed = null; f?.(); }
+function closed(): void {
+  active?.abort(); active = null;
+  root?.render(null);
+  document.body.classList.remove('sky-login');
+  const f = onClosed; onClosed = null; f?.();
+}
 
 export function openLogin(onDone?: () => void, onGone?: () => void): void {
+  if (active) return;
+  const controller = active = new AbortController();
   onClosed = onGone ?? null;
   // The SDK modal portals to <body>, which carries the theme like the app's.
   document.body.setAttribute('data-nui-root', '');
@@ -48,22 +45,13 @@ export function openLogin(onDone?: () => void, onGone?: () => void): void {
     document.body.appendChild(host);
     root = createRoot(host);
   }
-  // The SDK's own words are English only: swap them while the modal is open.
-  if (lang === 'es') { unwatch?.(); unwatch = watchSdk(document.body); }
-  const close = () => { root?.render(null); unwatch?.(); unwatch = null; closed(); };
-  root.render(<LoginModal onClose={close} onSuccess={() => { close(); onDone?.(); }} headerSlot={SKY_MARK} keyFilePrefix="obelisk-sky" />);
+  const close = () => { if (active === controller) closed(); };
+  root.render(<SkyLogin signal={controller.signal} onClose={close} onSuccess={() => {
+    if (active === controller) { closed(); onDone?.(); }
+  }} />);
 }
 
-/**
- * After logging out: close a modal left open and forget the remote-signer
- * pairing. The SDK keeps the NIP-46 client key in memory for its QR retry;
- * reused after a logout, a signer app that already knows that key ignores
- * the new connect, and the modal just waits until the page is reloaded.
- */
+/** The dialog's pairing storage lasts only until dismissal or logout. */
 export function resetLogin(): void {
-  root?.render(null);
-  unwatch?.();
-  unwatch = null;
   closed();
-  loginSignerStorage.removeItem(SIGNER_STORAGE_KEY_NIP46);
 }

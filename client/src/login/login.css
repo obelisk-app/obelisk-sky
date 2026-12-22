@@ -1,0 +1,54 @@
+body.sky-login .nui-modal .sky-step-head {
+  display: flex; align-items: center; padding-right: 46px; gap: 12px; min-height: 44px;
+}
+body.sky-login .nui-modal .sky-step-head .nui-back {
+  position: static; display: inline-flex; align-items: center; justify-content: center;
+  height: 44px; min-width: 44px; padding: 0; border-radius: 50%; font-size: 0;
+}
+body.sky-login .nui-modal .sky-step-head .nui-back::before { content: '\2039'; font-size: 28px; line-height: 1; }
+body.sky-login .nui-modal .sky-step-head h2 {
+  color: var(--ink); font-size: 21px; line-height: 1.2; font-weight: 800; margin: 0; min-height: 0;
+}
+body.sky-login .sky-setup, body.sky-login .sky-profile { display: grid; gap: 14px; min-width: 0; color: var(--ink); }
+body.sky-login .sky-setup p { line-height: 1.45; color: var(--ink-muted); font-size: 14px; margin: 0; }
+body.sky-login .sky-reveal { cursor: pointer; color: #185c99; min-height: 44px; font-weight: 700; }
+body.sky-login .sky-setup .nui-key-display { overflow-wrap: anywhere; background: #eef7ff; color: var(--ink); }
+body.sky-login .sky-setup .nui-warning { display: flex; gap: 10px; align-items: center; margin: 0; }
+body.sky-login .sky-setup .nui-warning input { flex: none; width: 20px; height: 20px; }
+body.sky-login .sky-profile { padding: 0; margin: 0; border: 0; font-size: 14px; }
+body.sky-login .sky-profile .obelisk-media-picker input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; z-index: 2; }
+body.sky-login .sky-profile .obelisk-media-picker:focus-within { outline: 3px solid #1e6fb8; }
+body.sky-login .sky-profile .nui-profile-fields { position: relative; display: block; }
+body.sky-login .sky-profile .nui-input { display: block; margin: 5px 0 0; width: 100%; min-height: 46px; font-size: 16px; }
+body.sky-login .sky-profile .obelisk-name-input { padding-right: 50px; }
+body.sky-login .sky-profile .obelisk-random-name { position: absolute; right: 3px; top: auto; bottom: 1px; transform: none; width: 44px; height: 44px; }
+body.sky-login .nui-modal .nui-qr-retry { min-height: 44px; min-width: 44px; }
+body.sky-login .nui-modal .nui-qr-actions { display: grid; width: 100%; gap: 8px; }
+body.sky-login .nui-modal .nui-qr-actions button { min-height: 44px; }
+body.sky-login .nui-modal .nui-qr-hint { justify-self: center; }
+body.sky-login .nui-modal:has(.nui-nip46) .nui-widget { padding-top: 0; }
+body.sky-login .nui-modal:has(.nui-nip46) { overflow-y: auto; }
+body.sky-login .nui-modal .nui-widget-title:focus, body.sky-login .sky-step-head h2:focus { outline: none; }
+body.sky-login .nui-modal .sky-setup .nui-login-button { display: flex; align-items: center; justify-content: center; }
+body.sky-login .nui-modal .nui-form { display: grid; gap: 12px; }
+body.sky-login .nui-modal .nui-form-head { padding-inline: 42px; text-align: center; }
+body.sky-login .nui-modal .nui-form-title { font-size: 20px; font-weight: 800; }
+body.sky-login .nui-modal .nui-form-sub { margin-top: 6px; font-size: 14px; line-height: 1.4; color: var(--ink-muted); }
+body.sky-login .nui-modal [data-testid="pasted-key-notice"] button:last-child {
+  background: #e3f2ff; border: 1px solid #c4e2fa; color: #185c99; min-height: 44px;
+}
+body.sky-login .nui-modal .nui-error { color: #a02227; }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+  body.sky-login .nui-modal .nui-widget[data-view] { gap: 6px; }
+  body.sky-login .nui-modal .nui-widget[data-view="picker"] { row-gap: 2px; }
+  body.sky-login .nui-modal .sky-step-head h2 { font-size: 18px; margin: 0; min-height: 0; }
+  body.sky-login .nui-modal .sky-setup { gap: 7px; }
+  body.sky-login .nui-modal .sky-setup p { font-size: 13px; line-height: 1.3; }
+  body.sky-login .nui-modal .sky-reveal { min-height: 36px; }
+  body.sky-login .nui-modal .sky-profile { grid-template-columns: 38% 1fr; gap: 8px 16px; }
+  body.sky-login .sky-profile .obelisk-profile-media { grid-row: 1 / 3; padding-bottom: 30px; }
+  body.sky-login .sky-profile .obelisk-banner-picker { height: 105px; }
+  body.sky-login .sky-profile .obelisk-picture-picker { width: 68px; height: 68px; }
+  body.sky-login .nui-modal .nui-qr-wrap .nui-qr svg { width: min(184px, 49dvh); height: min(184px, 49dvh); }
+  body.sky-login .nui-modal .nui-nip46 { gap: 6px !important; }
+}

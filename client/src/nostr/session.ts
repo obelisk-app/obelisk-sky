@@ -72,6 +72,7 @@ export function parseStored(raw: string | null): StoredSession | null {
 
 export class SessionManager {
   current: Session | null = null;
+  private attempt = 0;
   private listeners = new Set<Listener>();
   private lease: { release(): void } | null = null;
 
@@ -103,7 +104,9 @@ export class SessionManager {
   }
 
   /** From the SDK widget's onLogin. */
-  async login(args: LoginArgs): Promise<void> {
+  async login(args: LoginArgs, signal?: AbortSignal): Promise<void> {
+    const attempt = ++this.attempt;
+    const stale = () => attempt !== this.attempt || signal?.aborted;
     const method = methodOf(args.method);
     const secrets: Secrets = {};
     if (method === 'nsec' && args.nsec) secrets.skHex = nsecToHex(args.nsec) ?? undefined;
@@ -111,30 +114,42 @@ export class SessionManager {
       secrets.bunkerUri = args.bunkerUri;
       if (args.clientNsec) secrets.clientSecretHex = nsecToHex(args.clientNsec) ?? undefined;
     }
-    // A remote signer: our own, on the client key the widget paired (its own
-    // one is closed when the login modal goes away). nostr/remoteSigner.ts.
+    // The fork transfers ownership on success. Close the temporary transport
+    // before opening Sky's queue on the same authorized client key.
     let signer = args.signer;
-    if (method === 'nip46' && args.bunkerUri && secrets.clientSecretHex) {
+    if (method === 'nip46') {
+      await signer.close?.();
+      if (stale()) throw new DOMException('Login cancelled', 'AbortError');
+      if (!args.bunkerUri || !secrets.clientSecretHex) throw new Error('Incomplete signer pairing');
       signer = await RemoteSigner.fromPairing(args.bunkerUri, secrets.clientSecretHex, args.pubkey);
     }
-    this.install({ pubkey: args.pubkey, method, signer });
-    await this.persist(args.pubkey, method, secrets).catch((e) => {
-      console.warn('[sky] session kept in memory only', e);
-    });
+    const session = { pubkey: args.pubkey, method, signer };
+    const record = !stale() && await this.prepare(session, secrets).catch(() => null);
+    if (stale()) {
+      await signer.close?.();
+      throw new DOMException('Login cancelled', 'AbortError');
+    }
+    try {
+      this.storage.removeItem(SESSION_KEY);
+      if (record) this.storage.setItem(SESSION_KEY, JSON.stringify(record));
+    } catch { console.warn('[sky] session kept in memory only'); }
+    this.install(session);
   }
 
   /** Page reload: rebuild the signer from the sealed record. */
   async restore(): Promise<boolean> {
+    const attempt = ++this.attempt;
     const stored = parseStored(this.storage.getItem(SESSION_KEY));
     if (!stored) return false;
+    let signer: NostrSigner | undefined;
     try {
-      let signer: NostrSigner;
       if (stored.method === 'nip07') {
         if (!isNip07Available()) return false;
         signer = new Nip07Signer();
       } else {
         const vault = await openSessionVault();
         const bytes = await vault.open(stored.sealed!, AAD);
+        if (attempt !== this.attempt) return false;
         const secrets = JSON.parse(new TextDecoder().decode(bytes)) as Secrets;
         if (stored.method === 'nsec' && secrets.skHex) signer = new PrivateKeySigner(secrets.skHex);
         else if (stored.method === 'nip46' && secrets.bunkerUri) {
@@ -143,13 +158,22 @@ export class SessionManager {
             : await Nip46Signer.fromBunkerUri(secrets.bunkerUri);
         } else return false;
       }
+      if (attempt !== this.attempt) {
+        await signer.close?.();
+        return false;
+      }
       // An extension can switch accounts between visits: trust only a match.
       const pk = await signer.getPublicKey();
-      if (pk !== stored.pubkey) { this.storage.removeItem(SESSION_KEY); return false; }
+      if (attempt !== this.attempt || pk !== stored.pubkey) {
+        if (attempt === this.attempt) this.storage.removeItem(SESSION_KEY);
+        await signer.close?.();
+        return false;
+      }
       this.install({ pubkey: pk, method: stored.method, signer });
       return true;
-    } catch (e) {
-      console.warn('[sky] could not restore session', e);
+    } catch {
+      if (signer && signer !== this.current?.signer) await Promise.resolve(signer.close?.()).catch(() => {});
+      console.warn('[sky] could not restore session');
       return false;
     }
   }
@@ -162,6 +186,7 @@ export class SessionManager {
   }
 
   logout(): void {
+    this.attempt++;
     this.storage.removeItem(SESSION_KEY);
     void this.current?.signer.close?.();
     this.current = null;
@@ -172,6 +197,7 @@ export class SessionManager {
   }
 
   private install(s: Session): void {
+    if (this.current && this.current.signer !== s.signer) void this.current.signer.close?.();
     this.current = s;
     // Identity before lease before any REQ: a challenge must never arrive
     // to a socket with no signer (obelisk-dex session/identity.ts).
@@ -186,12 +212,14 @@ export class SessionManager {
     for (const l of this.listeners) l(s);
   }
 
-  private async persist(pubkey: string, method: LoginMethod, secrets: Secrets): Promise<void> {
+  private async prepare(session: Session, secrets: Secrets): Promise<StoredSession | null> {
+    const { pubkey, method } = session;
+    if (method === 'nsec' && !secrets.skHex) return null;
     const record: StoredSession = { v: 1, pubkey, method };
     if (method !== 'nip07') {
       const vault = await openSessionVault();
       record.sealed = await vault.seal(new TextEncoder().encode(JSON.stringify(secrets)), AAD);
     }
-    this.storage.setItem(SESSION_KEY, JSON.stringify(record));
+    return record;
   }
 }
