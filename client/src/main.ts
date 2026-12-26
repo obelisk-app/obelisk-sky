@@ -9,7 +9,7 @@ import { hexToNpub } from '@nostr-wot/data';
 import { Feed, type FeedAccess } from './nostr/feed';
 import { deletionTemplate, joinTemplate, messageTemplate, publishToGroup, publishSigned, reactionTemplate } from './nostr/publish';
 import type { WireReaction } from './nostr/wire';
-import { FOOT_SPEEDS, JUMP_SPEED, PlayerController, RIDE_SPEEDS, SWIM_SPEEDS, placeAt } from './player/controller';
+import { FOOT_SPEEDS, JUMP_SPEED, PlayerController, RIDE_SPEEDS, SWIM_SPEEDS, placeAt, surfaceAt } from './player/controller';
 import { liveTally, relayTally, speakerPlace, bubbleShown, RELAY_ACTIVE_MS, type RelayPost } from './ui/livePlaces';
 import { InputState, isTyping, mountJoystick } from './player/input';
 import { ChatPanel } from './ui/chatPanel';
@@ -54,6 +54,7 @@ import { PrefsStore, type Prefs } from './prefs';
 import { openSettings, SETTINGS_WORDS } from './ui/settings';
 import { lang } from './i18n/lang';
 import { vw, kindLabel } from './i18n/village';
+import { cryptaDestination, landing, PortalArrival, portalPanel, readArrival, travelToCrypta } from './portal';
 import { openRelayModal } from './ui/relayModal';
 import { LoadingScreen, loadAt } from './ui/loading';
 import { FirstState } from './ui/firstState';
@@ -186,6 +187,8 @@ prefs.onChange(applyPrefs);
 // ── relays (one village per relay) ───────────────────────────────────────
 
 // An invite link (`/invite/<code>` → `/app?invite=`): keep the code, drop it from the address.
+const homeUrl = cryptaDestination(new URL(location.href), import.meta.env.VITE_CRYPTA_PORTAL_URL);
+const arrival = new PortalArrival(readArrival(new URL(location.href), history) && !!homeUrl);
 const inviteRelay = captureInvite(location.href, (u) => history.replaceState(null, '', u));
 const urlRelay = normalizeRelay(new URLSearchParams(location.search).get('relay') ?? '');
 const savedRelay = prefs.get().relay || DEFAULT_GROUP_RELAY;
@@ -244,6 +247,7 @@ function renderRelayName(): void {
 /** Go to another relay's village: new subscriptions, AUTH only there. */
 function switchRelay(url: string): void {
   if (url === activeRelay()) return;
+  arrival.cancel();
   void call.leave();
   setActiveRelay(url);
   prefs.set({ relay: url });
@@ -421,6 +425,7 @@ void (async () => {
   looping = true;
   requestAnimationFrame(loop);
   $('app').classList.remove('booting');
+  enterVillage();
   // The swing starts as the screen fades: the village is moving as it shows.
   world.cam.playIntro();
   void loading.done();
@@ -440,6 +445,37 @@ void (async () => {
 const hub = guardHub(pageHub());
 const session = new SessionManager(hub);
 let feed: Feed | GuestFeed | null = null;
+let builtFeed: Feed | GuestFeed | null = null;
+let enteredFeed: Feed | GuestFeed | null = null;
+function leaveForCrypta(): void {
+  if (!homeUrl) return;
+  showPortal(null);
+  void call.leave();
+  pcall.hangup();
+  travelToCrypta(homeUrl, vw.portal.leaving);
+}
+function enterAsGuest(): void {
+  guestChosen = true;
+  refreshTilt();
+  arrival.chooseGuest();
+  enterVillage();
+}
+const showPortal = portalPanel(vw.portal, {
+  login: () => $('login').click(),
+  guest: enterAsGuest,
+  back: leaveForCrypta,
+  again: () => {
+    arrival.retry();
+    if (session.current && !arrival.claiming) startFeed();
+    enterVillage();
+  },
+  stay: () => { arrival.cancel(); enterVillage(); },
+});
+window.addEventListener('pagehide', () => {
+  arrival.cancel();
+  showPortal(null);
+});
+window.addEventListener('pageshow', (ev) => { if (ev.persisted) enterVillage(); });
 
 /** Who you are in the village: your account, or on the guest island the tab's guest. */
 function myPk(): string | null {
@@ -516,8 +552,11 @@ function startFeed(): void {
   book = new GameBook();
   book.onChange((id) => { gamePanel.refresh(id); scheduleTables(); });
   const f: Feed = new Feed(hub, {
-    onMsg: (m) => (ready ? handle(m) : pending.push(m)),
+    onMsg: (m) => { if (feed === f) ready ? handle(m) : pending.push(m); },
     onAccess: (a, reason) => {
+      if (feed !== f) return;
+      arrival.relayAccess(a, () => { if (feed === f) enterVillage(); });
+      enterVillage();
       if (a !== 'refused') { renderAccess(a, reason); return; }
       if (reason) console.info('[sky] relay refused:', reason);
       // Not admitted: the guest island meanwhile (after this callback returns).
@@ -535,6 +574,7 @@ function startFeed(): void {
 }
 
 function resetVillage(): void {
+  builtFeed = enteredFeed = null;
   pending = [];
   groups = [];
   player.events = [];
@@ -590,7 +630,9 @@ function startGuest(why: GuestReason): void {
       if (a) world.setAvatar(me, a);
     }).catch(() => {});
   }
-  const g = new GuestFeed(hub, { onMsg: (m) => (ready ? handle(m) : pending.push(m)) }, {
+  const g = new GuestFeed(hub, {
+    onMsg: (m) => { if (feed === g) ready ? handle(m) : pending.push(m); },
+  }, {
     lang,
     relay: activeRelay(),
     me,
@@ -599,6 +641,7 @@ function startGuest(why: GuestReason): void {
     profileRelays: publicProfileRelays,
   });
   feed = g;
+  arrival.setAccess(why);
   clearProfiles();
   setProfileRequester((pk) => g.state.watch(pk));
   g.start();
@@ -635,6 +678,7 @@ function startReadState(): void {
 }
 
 session.onChange((s) => {
+  if (!s || sessionGen > 0) arrival.cancel();
   sessionGen++;
   if (s) redeemStoredInvite(s);
   // Logged in: off the guest island (startFeed below opens the real village).
@@ -721,6 +765,7 @@ function redeemStoredInvite(s: Session): void {
   const attempt = invite ? `${s.pubkey}|${relay}|${invite.code}` : '';
   if (!invite || invitesTried.has(attempt)) return;
   invitesTried.add(attempt);
+  arrival.claiming = true;
   void redeemInvite(hub, s.signer, invite, s.pubkey).then((out) => {
     if (out.status === 'retry') invitesTried.delete(attempt);
     if (session.current !== s || activeRelay() !== relay) return;
@@ -731,6 +776,10 @@ function redeemStoredInvite(s: Session): void {
   }).catch(() => {
     invitesTried.delete(attempt);
     if (session.current === s && activeRelay() === relay) toast(vw.invite.notYet);
+  }).finally(() => {
+    if (session.current !== s || activeRelay() !== relay) return;
+    arrival.claiming = false;
+    enterVillage();
   });
 }
 
@@ -839,10 +888,11 @@ let loginMount: typeof import('./login/LoginMount') | null = null;
 $('login').addEventListener('click', async () => {
   // Held from the tap: no card flashes while the module loads.
   loginOpen = true;
+  enterVillage();
   refreshTilt();
   loginMount ??= await import('./login/LoginMount');
   // Gone (logged in, or closed): logged in, the card asks to turn; closed, to log in again.
-  loginMount.openLogin(undefined, () => { loginOpen = false; refreshTilt(); });
+  loginMount.openLogin(undefined, () => { loginOpen = false; refreshTilt(); enterVillage(); });
 });
 $('logout').addEventListener('click', () => session.logout());
 $('gate-login').addEventListener('click', () => $('login').click());
@@ -921,11 +971,9 @@ function handle(m: ServerMsg): void {
       world.setGroups(groups, activityOf(events));
       player.load(events, nowSec());
       drawTimeline();
-      enterAsPlayer();
-      playEntrance();
+      builtFeed = feed;
+      enterVillage();
       placeOfficial();
-      if (myPk()) maybeShowControlsGuide($('app'));
-      maybeWelcome();
       if (isGuest()) applyGuestHaunts();
       break;
     }
@@ -1021,16 +1069,48 @@ let wasAtLabitconf = false;
 let candidate: string | null = null;
 let candidateFor = 0;
 
-function enterAsPlayer(): void {
+/** Re-evaluate on both access and snapshot. A message from an older feed
+ * cannot place anyone, nor can a redraw reset a player already in control. */
+function enterVillage(): void {
+  const sceneReady = !!feed && builtFeed === feed;
+  const step = arrival.step(sceneReady, !!session.current, loginOpen);
+  const show = !$('app').classList.contains('booting') && !loginOpen;
+  showPortal(show && step !== 'normal' && step !== 'arrive' ? step : null, () => {
+    arrival.expire();
+    enterVillage();
+  });
+  if (!sceneReady || enteredFeed === feed || (step !== 'normal' && step !== 'arrive')) return;
+  enteredFeed = feed;
+  enterAsPlayer(step === 'arrive');
+  if (myPk()) maybeShowControlsGuide($('app'));
+  maybeWelcome();
+}
+
+function enterAsPlayer(atPortal: boolean): void {
   const pk = myPk();
   if (!pk) return;
   world.setPlayer(pk);
   // The river and the pond are swum (not on a nostrich: it stays on the bank).
-  controller = new PlayerController(() => world.navGrid(), world.playerSpawnPoint(), () => world.solids,
+  const spawn = landing(atPortal ? world.landmarkSlot('lacrypta') : null,
+    (p) => (world.navGrid().isWalkable(p) || world.playerWalkable(p)) &&
+      surfaceAt(world.solids, p, 0.12) <= world.groundAt(p, false) + 0.06, world.playerSpawnPoint());
+  controller = new PlayerController(() => world.navGrid(), spawn.pos, () => world.solids,
     (p) => world.playerWalkable(p) || (world.ridingOf(pk) === null && world.swimmable(p)),
     // Afloat, a bridge's deck is overhead: you swim under it on the riverbed's ground.
     (p) => world.groundAt(p, world.isSwimming(pk) && world.swimmable(p)));
   world.cam.followPlayer(world.personAnchor(pk));
+  playEntrance();
+  if (spawn.heading !== null) {
+    const { x, z } = spawn.pos;
+    controller.heading = spawn.heading;
+    const height = world.groundAt(spawn.pos, false);
+    const target = world.camera.position.clone().set(x, height + 1, z);
+    // Directly behind the player the plaza's obelisk blocks the house.
+    const angle = spawn.heading - 0.84;
+    const behind = target.clone().set(-Math.sin(angle), 0.5, -Math.cos(angle)).normalize();
+    world.cam.played();
+    world.cam.flyTo(target, 14, behind, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.01 : 0.65);
+  }
 }
 
 function stepPlayer(dt: number): void {
@@ -2456,7 +2536,14 @@ world.hooks.onLandmarkClick = (id) => {
     body.append(el('div', 'about', c.about));
     if (c.link) {
       const actions = el('div', 'actions');
-      const a = el('a', 'pill primary', c.link[0]) as HTMLAnchorElement;
+      const portal = id === 'lacrypta' && homeUrl;
+      if (portal) {
+        const travel = el('button', 'pill primary', vw.portal.enter);
+        travel.id = 'crypta-portal';
+        travel.onclick = leaveForCrypta;
+        actions.append(travel);
+      }
+      const a = el('a', portal ? 'pill' : 'pill primary', c.link[0]) as HTMLAnchorElement;
       a.href = c.link[1];
       a.target = '_blank';
       a.rel = 'noopener';
@@ -3233,7 +3320,7 @@ wireCard($('card'), () => { $('card').hidden = true; });
 // Phones held upright: a card asks to log in first, then to turn sideways (and can lock it).
 initOrientation($('rotate'));
 $('rotate').querySelector('.rotate-login-go')?.addEventListener('click', () => $('login').click());
-$('rotate').querySelector('.rotate-guest')?.addEventListener('click', () => { guestChosen = true; refreshTilt(); });
+$('rotate').querySelector('.rotate-guest')?.addEventListener('click', enterAsGuest);
 refreshTilt();
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
