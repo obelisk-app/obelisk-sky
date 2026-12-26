@@ -17,10 +17,11 @@ export interface LightSpot {
 
 export interface Budget { point: number; spot: number }
 
-/** Budgets by device: phones and the lowest quality get fewer. */
-export function lightBudget(coarse: boolean, level: string): Budget {
+/** In auto, keep the same shader variants across all shadowed levels.
+ *  Low disables shadows and needs a different program anyway. */
+export function lightBudget(coarse: boolean, level: string, autoStart?: string): Budget {
   if (level === 'low') return { point: 2, spot: 1 };
-  if (coarse || level === 'medium') return { point: 4, spot: 1 };
+  if (coarse || (autoStart ?? level) === 'medium') return { point: 4, spot: 1 };
   return { point: 7, spot: 2 };
 }
 

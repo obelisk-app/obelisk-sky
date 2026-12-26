@@ -31,6 +31,16 @@ describe('the light budget', () => {
     expect(lightBudget(true, 'high').point).toBeLessThan(lightBudget(false, 'high').point);
     expect(lightBudget(false, 'low').point).toBeLessThan(lightBudget(false, 'medium').point);
   });
+
+  it('keeps auto on the same light counts when dropping AO or adding it back', () => {
+    for (const start of ['high', 'medium']) {
+      for (const level of ['medium', 'high', 'ultra']) {
+        expect(lightBudget(false, level, start)).toEqual(lightBudget(false, start));
+      }
+      expect(lightBudget(false, 'low', start)).toEqual(lightBudget(false, 'low'));
+    }
+    expect(lightBudget(true, 'medium', 'low')).toEqual(lightBudget(true, 'medium'));
+  });
 });
 
 describe('street lamps', () => {

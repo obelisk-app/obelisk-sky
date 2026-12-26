@@ -1214,7 +1214,8 @@ export class World {
       return { x: p.x, y: p.y, z: p.z, kind: (l as THREE.SpotLight).isSpotLight ? 'spot' : 'point', lit: l.intensity > 0.01 };
     });
     const t = this.cam.controls.target;
-    const keep = chooseLights(spots, { x: t.x, y: t.y, z: t.z }, lightBudget(this.coarse, this.post.level));
+    const autoStart = this.post.settings.quality === 'auto' ? this.post.initialLevel : undefined;
+    const keep = chooseLights(spots, t, lightBudget(this.coarse, this.post.level, autoStart));
     this.budgeted.forEach((l, i) => { l.visible = keep.has(i); });
   }
 
