@@ -19,6 +19,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname, extname, posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 
 const SRC = 'client/public/models';
@@ -119,7 +120,7 @@ function emit() {
   console.log(`models hashed into ${DIST}/models; ${n} files precompressed, ${(raw / 1048576).toFixed(1)} MB → ${(br / 1048576).toFixed(1)} MB brotli`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const cmd = process.argv[2];
   if (cmd === 'manifest') writeManifest();
   else if (cmd === 'emit') emit();
