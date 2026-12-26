@@ -24,6 +24,8 @@ Each receiver clears a portal fragment with `history.replaceState`. The pending 
 
 Sky retains the existing session manager and NIP-07 or NIP-46 login. A first visit offers login or the local guest island. Each origin needs its own authorization. Users can choose the same Nostr account and read its kind 0 profile independently. The portal cannot tell which account was in use on the other site.
 
+On return, Sky gives a saved NIP-07 extension up to five seconds to load. It checks the public key once when ready. If the extension is absent or refuses access, Sky offers login or guest access and keeps the saved record for a later visit. A different public key requires a fresh login. First visits skip the wait.
+
 The active feed must build the scene and confirm access. A timeout snapshot alone cannot consume the arrival. For a final refusal, keep the account and use the guest island. A stored invitation stays with Sky. When it opens a different feed, ignore the old scene. On arrival, prefer the yard or an unobstructed place toward the steps, then the normal plaza spawn. Canceling or leaving the page discards the request.
 
 ## Deployment and tests

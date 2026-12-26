@@ -744,7 +744,7 @@ function playEntrance(): void {
 }
 
 void session.restore().then((ok) => {
-  if (ok) return;
+  if (ok || session.current) return;
   renderAccount(null);
   startGuest('logged-out');
   // Came in on an invite link (this visit, or a stored one no key has used
