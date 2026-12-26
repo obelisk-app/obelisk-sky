@@ -3,7 +3,7 @@
 //   render → ambient occlusion (GTAO) → bloom → tilt-shift → grade → output
 //
 // Each level picks resolution, shadow-map size, AO and anti-aliasing (MSAA
-// on the composer target; FXAA on the cheapest level). "auto" starts high and
+// on the 3D scene only; FXAA on the cheapest level). "auto" starts high and
 // steps down while frames are slow; a fixed level stays put.
 
 import * as THREE from 'three';
@@ -152,15 +152,47 @@ const LEVELS: Record<Level, { pixelRatio: number; shadowMap: number; ao: 'off' |
   ultra: { pixelRatio: 2, shadowMap: 4096, ao: 'full', msaa: 4 },
 };
 
+/** Only geometry needs multisampling. Use the existing SafeColor pass
+ *  to feed the resolved image to the composer, so bloom, AO and the
+ *  other full-screen passes don't resolve a 4x buffer on every draw. */
+class ScenePass extends RenderPass {
+  readonly target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  private safe = new ShaderPass(SafeColor);
+
+  override setSize(w: number, h: number): void {
+    this.target.setSize(w, h);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget, dt: number, mask: boolean): void {
+    // Low has neither MSAA nor blurs. It goes straight to the composer.
+    if (!this.target.samples) return super.render(renderer, write, read, dt, mask);
+    super.render(renderer, write, this.target, dt, mask);
+    this.safe.render(renderer, read, this.target, dt, mask);
+  }
+}
+
+/** RenderPass has already updated the whole scene for this frame. The
+ *  normal pass changes visibility and materials only. */
+export class SceneGtao extends GTAOPass {
+  override render(...args: Parameters<GTAOPass['render']>): void {
+    const auto = this.scene.matrixWorldAutoUpdate;
+    this.scene.matrixWorldAutoUpdate = false;
+    try {
+      super.render(...args);
+    } finally {
+      this.scene.matrixWorldAutoUpdate = auto;
+    }
+  }
+}
+
 export class Post {
   readonly composer: EffectComposer;
-  private target: THREE.WebGLRenderTarget;
+  private scenePass: ScenePass;
   private gtao: GTAOPass;
   private bloom: UnrealBloomPass;
   private tiltH: ShaderPass;
   private tiltV: ShaderPass;
   private grade: ShaderPass;
-  private safeScene: ShaderPass;
   private safeAo: ShaderPass;
   /** A level change waiting for the start of the next frame (see render). */
   private pendingLevel = false;
@@ -171,6 +203,7 @@ export class Post {
   private lowTimes: number[] = [];
   private fxaa: FXAAPass;
   level: Level = 'high';
+  readonly initialLevel: Level;
   settings: PostSettings = { quality: 'auto', resolution: 1, shadows: true, ambientOcclusion: true, bloom: true, tiltShift: true };
   private auto: Adapt;
   private held = false;
@@ -188,19 +221,17 @@ export class Post {
     // "Automatic" starts from a guess for this device, then follows the frame times.
     const nav = (typeof navigator === 'undefined' ? {} : navigator) as Navigator & { deviceMemory?: number };
     this.coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    this.level = startLevel({
+    this.initialLevel = this.level = startLevel({
       coarse: this.coarse,
       memory: nav.deviceMemory,
       cores: nav.hardwareConcurrency,
       short: typeof screen === 'undefined' ? 1080 : Math.min(screen.width, screen.height),
     });
     this.auto = newAdapt(this.level);
-    this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(renderer, this.target);
-    this.composer.addPass(new RenderPass(scene, camera));
-    this.safeScene = new ShaderPass(SafeColor);
-    this.composer.addPass(this.safeScene);
-    this.gtao = new GTAOPass(scene, camera, 1, 1);
+    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+    this.scenePass = new ScenePass(scene, camera);
+    this.composer.addPass(this.scenePass);
+    this.gtao = new SceneGtao(scene, camera, 1, 1);
     // Sprites and glows would be drawn as opaque squares into the AO's normals.
     maskAo(this.gtao as unknown as Parameters<typeof maskAo>[0]);
     this.gtao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.3, thickness: 1.5, scale: 1.1, samples: 12 });
@@ -251,11 +282,8 @@ export class Post {
       (this.sun.shadow as { map: THREE.WebGLRenderTarget | null }).map = null;
     }
     this.sun.shadow.radius = this.level === 'ultra' ? 3 : 2;
-    // MSAA on or off. A render target three.js has already set up can't
-    // change its sample count in place (the next draw throws, and a frame
-    // that throws after a resize leaves the screen black): both of the
-    // composer's targets take the new count and are rebuilt on next use.
-    setSamples([this.composer.renderTarget1, this.composer.renderTarget2], L.msaa);
+    if (this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate = true;
+    setSamples([this.scenePass.target], L.msaa);
     this.gtao.enabled = this.settings.ambientOcclusion && L.ao !== 'off';
     this.fxaa.enabled = L.msaa === 0;
     this.setSize(this.size.x, this.size.y);
@@ -302,7 +330,6 @@ export class Post {
     this.tiltH.enabled = this.tiltV.enabled = this.settings.tiltShift && this.level !== 'low';
     this.bloom.enabled = this.settings.bloom && this.level !== 'low';
     // NaN only spreads through the blurs: guard what feeds them (Grade guards the rest).
-    this.safeScene.enabled = this.gtao.enabled || this.bloom.enabled;
     this.safeAo.enabled = this.gtao.enabled && this.bloom.enabled;
     // On medium the sun's shadows refresh every other frame (people move
     // little in one), every third on a phone; on a phone, high skips one too.
@@ -311,8 +338,10 @@ export class Post {
     if (this.renderer.shadowMap.enabled) {
       const day = this.level === 'medium' ? (this.coarse ? 3 : 2) : this.coarse && this.level === 'high' ? 2 : 1;
       const every = this.night > 0.85 ? Math.max(2, day) : day;
-      this.renderer.shadowMap.autoUpdate = every === 1;
-      if (every > 1 && this.frameNo % every === 0) this.renderer.shadowMap.needsUpdate = true;
+      // Three consumes needsUpdate on the colour pass. autoUpdate would
+      // render every shadow caster again for GTAO's unlit normal pass.
+      this.renderer.shadowMap.autoUpdate = false;
+      if (this.frameNo % every === 0) this.renderer.shadowMap.needsUpdate = true;
     }
     this.composer.render(dt);
     this.adapt(dt);
@@ -335,7 +364,7 @@ export class Post {
    *  mapping): shaders compiled against it are the ones the frames use, while
    *  compiling against the canvas makes variants nothing draws. */
   get sceneTarget(): THREE.WebGLRenderTarget {
-    return this.composer.readBuffer;
+    return this.scenePass.target.samples ? this.scenePass.target : this.composer.readBuffer;
   }
 
   /** Hold the "auto" level (while models load, slow frames say nothing about the GPU). */
