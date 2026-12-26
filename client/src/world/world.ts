@@ -327,6 +327,7 @@ export class World {
     this.camera.fov = w < h ? 46 : 32;
     this.camera.updateProjectionMatrix();
     this.post.setSize(w, h);
+    this.overlay.setSize(w, h);
     this.stage?.setSize(w, h);
     this.totemStage?.setSize(w, h);
     this.liveStage?.setSize(w, h);
