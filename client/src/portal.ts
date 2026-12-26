@@ -3,14 +3,17 @@ import type { GuestReason } from './nostr/guest';
 import type { Slot, Vec2 } from './world/layout';
 
 // These are deployment settings, never parameters from the incoming URL.
-export function cryptaDestination(here: URL, home?: string): string | null {
+export function cryptaDestination(here: URL, home?: string, sky?: string): string | null {
   if (here.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(here.hostname)) {
     const port = here.port === '35175' ? '35187' : here.port === '5174' ? '5187' : null;
     if (port) return `http://${here.hostname}:${port}/`;
   }
-  if (here.origin !== 'https://sky.obelisk.ar' || !home || !URL.canParse(home)) return null;
-  const url = new URL(home);
-  return url.protocol === 'https:' && url.origin + url.pathname === home && url.origin !== here.origin ? home : null;
+  const source = sky?.trim() || 'https://sky.obelisk.ar/app';
+  if (here.protocol !== 'https:' || !URL.canParse(source) || new URL(source).origin !== here.origin) return null;
+  const target = home?.trim() || 'https://lacrypta.vercel.app/';
+  if (!URL.canParse(target)) return null;
+  const url = new URL(target);
+  return url.protocol === 'https:' && url.origin + url.pathname === target && url.origin !== here.origin ? target : null;
 }
 
 export function readArrival(url: URL, history: Pick<History, 'replaceState' | 'state'>): boolean {

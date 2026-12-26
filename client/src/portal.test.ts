@@ -18,11 +18,20 @@ describe('La Crypta portal v1', () => {
     expect(history.replaceState).not.toHaveBeenCalled();
   });
 
-  it('pairs the local ports and only enables HTTPS for configured deployments', () => {
+  it('keeps local traffic on paired ports even with production overrides', () => {
     expect(cryptaDestination(sky)).toBe('http://127.0.0.1:35187/');
     expect(cryptaDestination(new URL('http://localhost:5174/app/'))).toBe('http://localhost:5187/');
+    expect(cryptaDestination(sky, 'https://home.example/')).toBe('http://127.0.0.1:35187/');
+  });
+
+  it('opens La Crypta by default and accepts an optional HTTPS override', () => {
     const site = new URL('https://sky.obelisk.ar/app');
-    for (const home of [undefined, 'http://example.org/', 'javascript:foo', 'https://user@x.org/', 'https://x.org/?url=x']) {
+    for (const value of [undefined, '', '  ']) {
+      expect(cryptaDestination(site, value)).toBe('https://lacrypta.vercel.app/');
+    }
+    expect(cryptaDestination(new URL('https://sky.obelisk.ar/app/'))).toBe('https://lacrypta.vercel.app/');
+    expect(cryptaDestination(new URL('https://island.example/v/'), undefined, 'https://island.example/v/')).toBe('https://lacrypta.vercel.app/');
+    for (const home of ['invalid', 'http://example.org/', 'javascript:foo', 'https://user@x.org/', 'https://x.org/?url=x', 'https://x.org/#here', 'https://sky.obelisk.ar/']) {
       expect(cryptaDestination(site, home)).toBeNull();
     }
     expect(cryptaDestination(site, 'https://home.example/v/')).toBe('https://home.example/v/');

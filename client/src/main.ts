@@ -187,7 +187,7 @@ prefs.onChange(applyPrefs);
 // ── relays (one village per relay) ───────────────────────────────────────
 
 // An invite link (`/invite/<code>` → `/app?invite=`): keep the code, drop it from the address.
-const homeUrl = cryptaDestination(new URL(location.href), import.meta.env.VITE_CRYPTA_PORTAL_URL);
+const homeUrl = cryptaDestination(new URL(location.href), import.meta.env.VITE_CRYPTA_PORTAL_URL, import.meta.env.VITE_OBELISK_PORTAL_URL);
 const arrival = new PortalArrival(readArrival(new URL(location.href), history) && !!homeUrl);
 const inviteRelay = captureInvite(location.href, (u) => history.replaceState(null, '', u));
 const urlRelay = normalizeRelay(new URLSearchParams(location.search).get('relay') ?? '');

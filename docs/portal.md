@@ -30,6 +30,13 @@ The active feed must build the scene and confirm access. A timeout snapshot alon
 
 ## Deployment and tests
 
-Public travel stays disabled until both projects agree on the HTTPS location of the virtual house. Set the same build-time `VITE_CRYPTA_PORTAL_URL` on both clients, including the exact path and trailing slash if present, without query, fragment or credentials. Sky's public origin is fixed to `https://sky.obelisk.ar`. The variable is a public URL. Never put signer data in it. Rebuild without the variable to disable public travel.
+The portal works without environment variables once both compatible clients are deployed at their default addresses.
+
+| Site | Default URL | Optional build setting |
+| --- | --- | --- |
+| La Crypta | `https://lacrypta.vercel.app/` | `VITE_CRYPTA_PORTAL_URL` |
+| Obelisk Sky | `https://sky.obelisk.ar/app` | `VITE_OBELISK_PORTAL_URL` |
+
+Sky uses the house URL for its outbound link and the Sky origin to recognize its own deployment. The house uses the Sky URL for the return trip and checks its own location. When moving a site, set its URL on both clients and rebuild. Missing or blank values use the defaults. Use complete HTTPS URLs without credentials, query or fragment. An invalid or same-origin destination disables the link. Local port pairs take precedence.
 
 Run `node node_modules/typescript/bin/tsc -p tsconfig.json` and `npm test`. The focused tests live in `client/src/portal.test.ts`. The browser tests in CryptaWeb's `tools/portal-local.mjs` exercise both local clients with disposable identities and simulated relays.
