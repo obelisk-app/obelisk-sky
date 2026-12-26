@@ -3445,6 +3445,9 @@ export class World {
    */
   async warmUp(progress?: (f: number) => void): Promise<void> {
     if (this.contextLost) return;
+    // The ground preview may have ended before the first animation frame.
+    // Apply the time of day, visibility and camera before compiling the town.
+    this.update(0);
     const r = this.renderer;
     // Nobody on the island yet (logged out, a feed still on its way): a
     // stand-in body, so the first person to arrive doesn't stall a frame.

@@ -384,23 +384,24 @@ void (async () => {
   world.post.holdLevel(true);
   world.buildGround();
   world.cam.holdTopDown(ISLAND_R);
-  // The preview renders until the frame loop takes over (it keeps going
-  // through the warm-up below, so the island never freezes behind the bar).
-  let looping = false;
-  // Paused while the warm-up draws its own frames (the bar and clouds go on).
-  let warming = false;
+  // Preview only the ground. Drawing the town before warmUp would compile
+  // its shaders synchronously, blocking both the loader and the downloads.
+  let previewing = true;
   const preview = (): void => {
-    if (looping) return;
-    if (!warming) world.frame();
+    if (!previewing) return;
+    world.frame();
     requestAnimationFrame(preview);
   };
-  requestAnimationFrame(() => { preview(); loading.showWorld(); });
+  requestAnimationFrame(() => {
+    if (previewing) { preview(); loading.showWorld(); }
+  });
   // People download alongside the town (their bar fills once the town is in).
   let modelsIn = false, peopleAt = 0;
   const people = preloadPeople((d, t) => { peopleAt = d / t; if (modelsIn) loading.setProgress(loadAt('people', peopleAt)); });
   await preload(ALL_MODELS, (d, t) => loading.setProgress(loadAt('models', d / t)));
   modelsIn = true;
   loading.setProgress(loadAt('people', peopleAt));
+  previewing = false;
   world.setGroups([], new Map()); // the empty island, before any relay data
   applyPrefs(prefs.get()); // again: grass needs the island built
   await people;
@@ -419,10 +420,9 @@ void (async () => {
   loading.setProgress(loadAt('village', 1));
   // Then every shader those first frames need is compiled by drawing them
   // behind the screen: once it says loaded, the swing doesn't stall.
-  warming = true;
   await world.warmUp((f) => loading.setProgress(loadAt('warm', f)));
+  loading.showWorld(); // cached models may have arrived before the first preview
   loading.setProgress(1);
-  looping = true;
   requestAnimationFrame(loop);
   $('app').classList.remove('booting');
   enterVillage();
