@@ -13,7 +13,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { existsSync, statSync, createReadStream } from 'node:fs';
-import { join, normalize, extname, dirname } from 'node:path';
+import { join, posix, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleLinkPreview } from './linkPreview';
 import { handleAvatar } from './avatarProxy';
@@ -77,14 +77,15 @@ export const SECURITY_HEADERS = {
 export function resolveStatic(pathname: string): { file: string; rel: string; fallback: boolean; status: number } | null {
   let rel: string;
   try {
-    rel = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
+    // Routing and cache keys use URL separators even on a Windows host.
+    rel = posix.resolve('/', decodeURIComponent(pathname).replaceAll('\\', '/'));
   } catch {
     return null;
   }
   if (rel === '/' || rel === '') rel = '/index.html';
   if (rel === '/app' || rel === '/app/') rel = '/app/index.html';
   // A page's folder serves its index.html (/guides, /es/guides/<slug>).
-  if (!extname(rel) && existsSync(join(STATIC_DIR, rel, 'index.html'))) rel = join(rel, 'index.html');
+  if (!extname(rel) && existsSync(join(STATIC_DIR, rel, 'index.html'))) rel = posix.join(rel, 'index.html');
   let file = join(STATIC_DIR, rel);
   if (!file.startsWith(STATIC_DIR)) return null;
   // Unknown paths: the village under /app, a 404 under the guides, the landing page elsewhere.
