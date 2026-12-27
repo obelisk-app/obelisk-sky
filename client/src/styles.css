@@ -122,6 +122,17 @@ button { font: inherit; color: inherit; }
 .card .m .meta { font: 500 10.5px var(--mono); color: var(--muted); margin-bottom: 3px; }
 .card .about { font-size: 13px; color: var(--white); opacity: 0.85; margin-bottom: 10px; }
 .card .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.crypta-portal { margin: auto; width: min(440px, 92vw); padding: 26px; border-radius: 22px; color: var(--white); background: #111722f7; border: 1px solid #ffffff30; box-shadow: 0 18px 60px #101b3350; font: 15px/1.5 var(--sans); }
+.crypta-portal::backdrop { background: #0e142557; }
+.crypta-portal h2 { color: #ffdaaa; margin: 0; font-size: 21px; }
+.crypta-portal p { margin: 10px 0 18px; }
+.crypta-portal div { display: flex; flex-wrap: wrap; gap: 10px; }
+.crypta-portal .pill { min-height: 42px; justify-content: center; flex: 1 0 auto; }
+.crypta-portal .pill:focus-visible { outline: 2px solid #ffdaaa; outline-offset: 2px; }
+.portal-crossing { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-content: center; justify-items: center; gap: 20px; color: #ffdaaa; background: #111722; font: 600 17px system-ui; animation: portal-fade .24s both; }
+.portal-crossing::before { content: ''; width: 44px; height: 64px; border: 3px solid #ffca8b; border-radius: 26px 26px 3px 3px; box-shadow: 0 0 32px #ffb65d42, inset 0 0 18px #ffb65d26; }
+@keyframes portal-fade { from { opacity: 0 } to { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .portal-crossing { animation: none; } }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font: 600 12.5px var(--sans); text-decoration: none; cursor: pointer; border: 1px solid var(--border); background: rgba(38, 38, 38, 0.6); color: var(--white); }
 .pill:hover { background: rgba(60, 60, 60, 0.8); }
 .pill.primary { background: var(--green); color: #0a0a0a; border-color: var(--green); }

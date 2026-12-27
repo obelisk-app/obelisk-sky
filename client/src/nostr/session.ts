@@ -8,7 +8,7 @@
 // AUTH challenge. Sky is its own origin, so its vault and record are its own.
 
 import { SESSION_IDENTITY_ID, type RelayHub } from '@nostr-wot/relay/hub';
-import { Nip07Signer, Nip46Signer, PrivateKeySigner, isNip07Available, type NostrSigner } from '@nostr-wot/signers';
+import { Nip07Signer, Nip46Signer, PrivateKeySigner, type NostrSigner } from '@nostr-wot/signers';
 import { nsecToHex } from '@nostr-wot/data';
 import type { EventTemplate, VerifiedEvent } from 'nostr-tools';
 import { isSealedBox, openSessionVault, type SealedBox } from '@/lib/crypto';
@@ -68,6 +68,14 @@ export function parseStored(raw: string | null): StoredSession | null {
   } catch {
     return null;
   }
+}
+
+// Extensions may inject window.nostr after the app starts, sometimes in stages.
+// Poll only for the API. Asking for the account may show a permission prompt.
+function extensionReady(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ext = (window as Window & { nostr?: Partial<NostrSigner> }).nostr;
+  return typeof ext?.getPublicKey === 'function' && typeof ext.signEvent === 'function';
 }
 
 export class SessionManager {
@@ -139,12 +147,20 @@ export class SessionManager {
   /** Page reload: rebuild the signer from the sealed record. */
   async restore(): Promise<boolean> {
     const attempt = ++this.attempt;
-    const stored = parseStored(this.storage.getItem(SESSION_KEY));
+    const record = this.storage.getItem(SESSION_KEY);
+    const stored = parseStored(record);
     if (!stored) return false;
     let signer: NostrSigner | undefined;
     try {
       if (stored.method === 'nip07') {
-        if (!isNip07Available()) return false;
+        const deadline = performance.now() + 5000;
+        while (!extensionReady()) {
+          const remaining = deadline - performance.now();
+          if (remaining <= 0) return false;
+          await new Promise(resolve => setTimeout(resolve, Math.min(100, remaining)));
+          if (attempt !== this.attempt) return false;
+        }
+        if (this.storage.getItem(SESSION_KEY) !== record) return false;
         signer = new Nip07Signer();
       } else {
         const vault = await openSessionVault();
@@ -164,6 +180,8 @@ export class SessionManager {
       }
       // An extension can switch accounts between visits: trust only a match.
       const pk = await signer.getPublicKey();
+      // Another tab can sign out or replace this record while the extension is opening.
+      if (stored.method === 'nip07' && this.storage.getItem(SESSION_KEY) !== record) return false;
       if (attempt !== this.attempt || pk !== stored.pubkey) {
         if (attempt === this.attempt) this.storage.removeItem(SESSION_KEY);
         await signer.close?.();

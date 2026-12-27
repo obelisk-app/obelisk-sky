@@ -1,25 +1,28 @@
 import { describe, it, expect } from 'vitest';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { TOTEM_ORIGIN } from '../client/src/world/totemMonitor';
 process.env.NODE_ENV = 'test';
 const { resolveStatic, redirectFor, SECURITY_HEADERS, parseRange, cacheControl, pickEncoding, countryCookie } = await import('./index');
+
+const client = fileURLToPath(new URL('../dist/client/', import.meta.url));
 
 describe('static host', () => {
   it('never resolves outside the client build', () => {
     for (const p of ['/../../.env', '/..%2f..%2f.env', '/%2e%2e/%2e%2e/etc/passwd']) {
       const r = resolveStatic(p);
-      expect(r === null || r.file.includes('/dist/client/')).toBe(true);
+      expect(r === null || r.file.startsWith(client)).toBe(true);
     }
   });
   it('serves the landing page at / and the village under /app', () => {
-    expect(resolveStatic('/')!.file).toMatch(/dist\/client\/index\.html$/);
-    for (const p of ['/app', '/app/', '/app/some/deep/link']) expect(resolveStatic(p)!.file, p).toMatch(/dist\/client\/app\/index\.html$/);
-    expect(resolveStatic('/nowhere')!.file).toMatch(/dist\/client\/index\.html$/);
-    expect(resolveStatic('/application')!.file).toMatch(/dist\/client\/index\.html$/);
+    for (const p of ['/', '/nowhere', '/application']) expect(resolveStatic(p)!.file, p).toBe(join(client, 'index.html'));
+    for (const p of ['/app', '/app/', '/app/some/deep/link']) expect(resolveStatic(p)!.file, p).toBe(join(client, 'app/index.html'));
     expect(resolveStatic('/assets/x.js')!.rel).toBe('/assets/x.js');
     // A missing file is a fallback page, never kept a year under an asset's URL.
     expect(resolveStatic('/landing/nope.mp4')!.fallback).toBe(true);
   });
   it('keeps hashed bundles, hashed models and the landing media a year, and checks pages every time', () => {
+    expect(cacheControl(resolveStatic('/models/town/a.1a2b3c4d.glb')!.rel)).toContain('immutable');
     for (const p of ['/assets/app-x.js', '/models/town/a.1a2b3c4d.glb', '/models/people/skin-m-light.0f9e8d7c.webp', '/landing/island-orbit.mp4', '/media/guides/plaza.1a2b3c4d.mp4']) expect(cacheControl(p), p).toMatch(/max-age=31536000, immutable/);
     // A model under its plain name may change under the same URL.
     for (const p of ['/models/town/a.glb', '/models/town/Textures/colormap.png', '/index.html', '/app/index.html', '/og.jpg', '/sounds/manifest.json', '/guides/index.html', '/sitemap.xml']) expect(cacheControl(p), p).toBe('no-cache');
@@ -71,7 +74,7 @@ describe('static host', () => {
     for (const p of ['/guides/nope', '/es/guides/nope', '/es/whatever', '/guides/a/b.png']) {
       const r = resolveStatic(p)!;
       expect(r.status, p).toBe(404);
-      expect(r.file, p).toMatch(/dist\/client\/guides\/404\.html$/);
+      expect(r.file, p).toBe(join(client, 'guides/404.html'));
     }
     expect(resolveStatic('/nowhere')!.status).toBe(200);
     expect(resolveStatic('/app/x')!.status).toBe(200);

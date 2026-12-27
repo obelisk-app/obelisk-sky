@@ -174,7 +174,6 @@ export class World {
   });
   /** When the camera last turned to a landing: a burst of zaps turns it once. */
   private zapCamAt = -Infinity;
-  private swaying: THREE.InstancedMesh[] = [];
   private lampGlow: THREE.MeshStandardMaterial;
   private lampLights: THREE.PointLight[] = [];
   private obelisk!: Obelisk;
@@ -328,6 +327,7 @@ export class World {
     this.camera.fov = w < h ? 46 : 32;
     this.camera.updateProjectionMatrix();
     this.post.setSize(w, h);
+    this.overlay.setSize(w, h);
     this.stage?.setSize(w, h);
     this.totemStage?.setSize(w, h);
     this.liveStage?.setSize(w, h);
@@ -1214,7 +1214,8 @@ export class World {
       return { x: p.x, y: p.y, z: p.z, kind: (l as THREE.SpotLight).isSpotLight ? 'spot' : 'point', lit: l.intensity > 0.01 };
     });
     const t = this.cam.controls.target;
-    const keep = chooseLights(spots, { x: t.x, y: t.y, z: t.z }, lightBudget(this.coarse, this.post.level));
+    const autoStart = this.post.settings.quality === 'auto' ? this.post.initialLevel : undefined;
+    const keep = chooseLights(spots, t, lightBudget(this.coarse, this.post.level, autoStart));
     this.budgeted.forEach((l, i) => { l.visible = keep.has(i); });
   }
 
@@ -1559,8 +1560,7 @@ export class World {
     }
 
     props.build(this.staticRoot, { sway: (p) => p.includes('tree_') || p.includes('plant_') });
-    this.swaying = props.swaying;
-    this.installSway();
+    this.installSway(props.swaying);
     this.rebuildGrid();
   }
 
@@ -1576,9 +1576,9 @@ export class World {
 
   /** Wind: a vertex-shader sway on tree and bush materials. */
   private swayUniform = { value: 0 };
-  private installSway(): void {
+  private installSway(meshes: THREE.InstancedMesh[]): void {
     const seen = new Set<THREE.Material>();
-    for (const inst of this.swaying) {
+    for (const inst of meshes) {
       const mats = Array.isArray(inst.material) ? inst.material : [inst.material];
       for (const m of mats) {
         if (seen.has(m)) continue;
@@ -1600,13 +1600,24 @@ export class World {
     }
   }
 
-  private grass: THREE.InstancedMesh | null = null;
+  private grass: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
 
   /** A field of grass blades over the open ground, swaying in the wind
-   *  (High and Ultra; it costs one draw call but many vertices). */
+   *  (one draw call but many vertices). */
   private buildGrass(count: number): void {
-    this.grass?.removeFromParent();
-    this.grass = null;
+    if (this.grass) {
+      // The seeded generator always starts with the same scattered tufts.
+      // A downgrade can draw that prefix without resampling the island.
+      if (count > 0 && count <= this.grass.count) {
+        this.grass.count = count;
+        return;
+      }
+      this.grass.removeFromParent();
+      this.grass.dispose();
+      this.grass.geometry.dispose();
+      this.grass.material.dispose();
+      this.grass = null;
+    }
     if (!count) return;
     const blade = grassTuft();
     const gymFoot = this.gymFootprint();
@@ -1643,8 +1654,7 @@ export class World {
     inst.count = n;
     inst.receiveShadow = true;
     inst.instanceMatrix.needsUpdate = true;
-    this.swaying.push(inst);
-    this.installSway();
+    this.installSway([inst]);
     this.staticRoot.add(inst);
     this.grass = inst;
   }
@@ -3445,6 +3455,9 @@ export class World {
    */
   async warmUp(progress?: (f: number) => void): Promise<void> {
     if (this.contextLost) return;
+    // The ground preview may have ended before the first animation frame.
+    // Apply the time of day, visibility and camera before compiling the town.
+    this.update(0);
     const r = this.renderer;
     // Nobody on the island yet (logged out, a feed still on its way): a
     // stand-in body, so the first person to arrive doesn't stall a frame.

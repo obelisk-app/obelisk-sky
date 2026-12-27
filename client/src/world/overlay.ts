@@ -44,9 +44,15 @@ export class Overlay {
 
   constructor(private root: HTMLElement, private camera: THREE.PerspectiveCamera) {}
 
-  /** The overlay's size, read once per update (reading it per item forces layout). */
+  /** Shares the canvas's CSS bounds. Reading clientWidth here every frame
+   *  would force layout after the rest of the UI changed. */
   private W = 1;
   private H = 1;
+
+  setSize(w: number, h: number): void {
+    this.W = w;
+    this.H = h;
+  }
 
   private project(p: THREE.Vector3): { x: number; y: number; visible: boolean } {
     this.v.copy(p).project(this.camera);
@@ -174,8 +180,6 @@ export class Overlay {
     // Signs: nearest first (lowest on screen), farther ones nudged up so
     // labels never sit on top of each other.
     const signBoxes: { x: number; y: number; w: number; h: number }[] = [];
-    this.W = this.root.clientWidth;
-    this.H = this.root.clientHeight;
     const projected = [...this.signs.values()].map((s) => ({ s, p: this.project(s.pos) })).sort((a, b) => b.p.y - a.p.y);
     // Compass: channels with something for you that are off screen get an
     // arrow on the screen edge pointing their way.

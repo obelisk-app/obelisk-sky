@@ -30,6 +30,13 @@ const en = {
   gfxGone: 'The graphics didn’t come back. Tap to reload.',
   stageSoundOff: 'LABITCONF’s video is playing with Sound off. Tap to turn sound on.',
   signerConnected: 'Connected to your signer. Approve its requests to come in.',
+  portal: {
+    enter: 'Enter La Crypta Virtual', leaving: 'Travelling to La Crypta…',
+    choice: 'Use the same Nostr account to keep your profile, or explore the guest island.',
+    login: 'Log in with Nostr', guest: 'Continue as guest', back: 'Back to La Crypta',
+    waiting: 'Waiting for your island…', retry: 'The island has not responded yet.',
+    again: 'Try again', stay: 'Cancel arrival',
+  },
   signerWaiting: 'Still waiting for your signer app… Tap to try again.',
 
   // Seats, training, the nostrich, first person
@@ -452,6 +459,13 @@ const es: VillageWords = {
   gfxGone: 'Los gráficos no volvieron. Tocá para recargar.',
   stageSoundOff: 'El video de LABITCONF se ve sin sonido: el Sonido está apagado. Tocá para activarlo.',
   signerConnected: 'Conectado a tu firmador. Aprobá sus pedidos para entrar.',
+  portal: {
+    enter: 'Entrar a La Crypta Virtual', leaving: 'Viajando a La Crypta…',
+    choice: 'Usá la misma cuenta Nostr para mantener tu perfil o explorá la isla de invitados.',
+    login: 'Ingresar con Nostr', guest: 'Continuar como invitado', back: 'Volver a La Crypta',
+    waiting: 'Esperando tu isla…', retry: 'La isla todavía no respondió.',
+    again: 'Reintentar', stay: 'Cancelar llegada',
+  },
   signerWaiting: 'Seguimos esperando a tu app firmadora… Tocá para reintentar.',
 
   seatTaken: 'Alguien ocupó ese lugar.',

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error plain .mjs build script
@@ -20,6 +21,21 @@ function glb(json: object, bin = Buffer.alloc(8, 7)): Buffer {
 }
 
 describe('hashed models', () => {
+  it('runs both CLI steps from a project path containing spaces', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'sky build '));
+    try {
+      copyFileSync(join(__dirname, 'hash-assets.mjs'), join(cwd, 'hash-assets.mjs'));
+      mkdirSync(join(cwd, 'client/public/models'), { recursive: true });
+      writeFileSync(join(cwd, 'client/public/models/wall.glb'), glb({ asset: { version: '2.0' } }));
+      for (const step of ['manifest', 'emit']) execFileSync(process.execPath, ['hash-assets.mjs', step], { cwd });
+      const manifest = JSON.parse(readFileSync(join(cwd, 'client/src/generated/model-manifest.json'), 'utf8'));
+      expect(manifest['wall.glb']).toMatch(/^wall\.[0-9a-f]{8}\.glb$/);
+      expect(readFileSync(join(cwd, 'dist/client/models', manifest['wall.glb']))).toEqual(readFileSync(join(cwd, 'client/public/models/wall.glb')));
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('names a file by its content', () => {
     expect(hashedName('town/wall.glb', Buffer.from('a'))).toMatch(/^town\/wall\.[0-9a-f]{8}\.glb$/);
     expect(hashedName('town/wall.glb', Buffer.from('a'))).not.toBe(hashedName('town/wall.glb', Buffer.from('b')));
